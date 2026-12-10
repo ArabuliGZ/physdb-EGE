@@ -321,11 +321,20 @@ function variantStatusBadge(variant) {
   return badge;
 }
 
-function variantOption(variant) {
-  const button = node('button', `variant-option ${variant.id === state.variantId ? 'is-active' : ''}`);
+function variantMenuButton(variant, title, active) {
+  const button = node('button', 'variant-option');
   button.type = 'button';
-  if (variant.id === state.variantId) button.setAttribute('aria-current', 'true');
-  button.append(node('strong', '', variantSidebarTitle(variant)), variantStatusBadge(variant));
+  const verdict = variantVerdict(variant);
+  button.dataset.verdict = verdict;
+  button.title = labelForStatus(verdict);
+  button.setAttribute('aria-description', button.title);
+  if (active) button.setAttribute('aria-current', 'true');
+  button.append(node('strong', '', title));
+  return button;
+}
+
+function variantOption(variant) {
+  const button = variantMenuButton(variant, variantSidebarTitle(variant), variant.id === state.variantId);
   button.addEventListener('click', () => { state.variantId = variant.id; writeLocation(); update(); });
   return button;
 }
@@ -1135,10 +1144,8 @@ function renderSidebar() {
   const automaticScrollTop = automatics.scrollTop;
   automatics.replaceChildren();
   for (const item of state.automaticVariants) {
-    const button = node('button', `variant-option ${item.id === state.automaticId ? 'is-active' : ''}`);
-    button.type = 'button';
-    if (item.id === state.automaticId) button.setAttribute('aria-current', 'true');
-    button.append(node('strong', '', item.title), variantStatusBadge(item), node('small', '', `Основа: ${automaticBaseTitle(item)}`));
+    const button = variantMenuButton(item, item.title, item.id === state.automaticId);
+    button.append(node('small', '', `Основа: ${automaticBaseTitle(item)}`));
     button.addEventListener('click', () => { state.automaticId = item.id; writeLocation(); update(); });
     automatics.append(button);
   }
