@@ -13,10 +13,10 @@
   <link rel="preload" href="/static/vendor/mathjax-stix2-font/chtml.js" as="script">
   <link rel="stylesheet" href="/static/physdb.css">
   <link rel="stylesheet" href="/static/stix-two-text.css">
-  <link rel="stylesheet" href="/static/site.css?v=variant-sources-2">
+  <link rel="stylesheet" href="/static/site.css?v=manual-picks-1">
   <script defer src="/static/math-renderer.js?v=4.1.3-6"></script>
   <script defer src="/static/matching-layouts.js?v=botay-layout-2024-1"></script>
-  <script defer src="/static/app.js?v=matching-footer-1"></script>
+  <script defer src="/static/app.js?v=manual-picks-1"></script>
 </head>
 <body>
   <header class="topbar site-topbar">
@@ -44,7 +44,11 @@
         <div id="variant-list" class="variant-list"></div>
         <div id="automatic-list" class="variant-list" hidden></div>
         <div id="number-list" class="number-list" hidden></div>
-        <div id="builder-sidebar" class="builder-sidebar" hidden>Для каждого номера выберите задачу из любого варианта. Доступны только задачи, полностью или частично подходящие для ЕГЭ 2027 года. В печатный файл войдут условия и пустые поля для ответов.</div>
+        <div id="builder-sidebar" class="builder-sidebar" hidden>
+          Выберите задачу в списке или нажмите «+» рядом с ней в каталоге. Новая задача заменит предыдущую под тем же номером. Выбор сохраняется в этом браузере.
+          <p>Для сборки доступны задачи, полностью или частично подходящие для ЕГЭ 2027 года. В печатный вариант войдут условия и пустые поля для ответов.</p>
+          <button type="button" id="reset-picks" class="detail-button" title="Вернуть автоматически предложенные задачи" disabled>Сбросить задачи</button>
+        </div>
       </aside>
 
       <section class="catalog-main" aria-live="polite">

@@ -1,5 +1,6 @@
+const manualPicksKey = 'physege.builder.2027.manual';
 const state = { view: 'variants', variantId: null, automaticId: null, number: 1,
-  variants: [], automaticVariants: [], options: [], picks: {}, editingEnabled: false };
+  variants: [], automaticVariants: [], options: [], picks: {}, manualPicks: {}, builderBase: null, editingEnabled: false };
 const editorState = { problem: null, field: null, anchor: null };
 const byId = id => document.getElementById(id);
 const plural = (count, one, few, many) => {
@@ -892,6 +893,50 @@ function renderMatchingStatement(container, problem) {
   if (footer.length) renderProse(container, footer.join('\n'));
 }
 
+function readManualPicks() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(manualPicksKey) || '{}');
+    return Object.fromEntries(Object.entries(saved).filter(([number, id]) =>
+      /^(?:[1-9]|1\d|2[0-6])$/.test(number) && typeof id === 'string' && id.length));
+  } catch {
+    return {};
+  }
+}
+
+function saveManualPicks() {
+  try {
+    if (Object.keys(state.manualPicks).length) {
+      localStorage.setItem(manualPicksKey, JSON.stringify(state.manualPicks));
+    } else {
+      localStorage.removeItem(manualPicksKey);
+    }
+  } catch { /* The selection is still available in this tab. */ }
+}
+
+function manualPosition(id) {
+  return Object.keys(state.manualPicks).find(number => state.manualPicks[number] === id);
+}
+
+function setManualPick(number, id) {
+  const oldPosition = manualPosition(id);
+  if (oldPosition) delete state.manualPicks[oldPosition];
+  state.manualPicks[number] = id;
+  saveManualPicks();
+}
+
+function updatePickButton(button) {
+  const position = manualPosition(button.dataset.problemId);
+  button.textContent = position ? '✓' : '+';
+  button.setAttribute('aria-pressed', String(Boolean(position)));
+  button.title = position ? `Убрать из варианта (№${position})`
+    : `Добавить в вариант под №${button.dataset.number}`;
+  button.setAttribute('aria-label', button.title);
+}
+
+function refreshPickButtons() {
+  document.querySelectorAll('.pick-button').forEach(updatePickButton);
+}
+
 function renderCard(problem, showSource, numberMode = false) {
   const card = node('article', 'problem-card panel');
   const shownNumber = numberMode ? problem.target_problem_number : problem.problem_number;
@@ -901,6 +946,25 @@ function renderCard(problem, showSource, numberMode = false) {
   heading.append(node('span', 'problem-number', String(shownNumber)));
   const title = problem.alternative_number > 1 ? `Альтернативный пример ${problem.alternative_number}` : 'Задание';
   heading.append(node('h3', '', title));
+  const target = state.view === 'automatic' ? shownNumber : problem.target_problem_number;
+  if (target >= 1 && target <= 26 && ['yes', 'partial'].includes(problem.verdict)) {
+    const pick = node('button', 'pick-button');
+    pick.type = 'button';
+    pick.dataset.number = target;
+    pick.dataset.problemId = problem.id;
+    updatePickButton(pick);
+    pick.addEventListener('click', () => {
+      const position = manualPosition(problem.id);
+      if (position) {
+        delete state.manualPicks[position];
+        saveManualPicks();
+      } else {
+        setManualPick(target, problem.id);
+      }
+      refreshPickButtons();
+    });
+    heading.append(pick);
+  }
   heading.append(node('span', 'problem-meta', `${topicLabel(problem.topic)} · ${problem.max_points} ${problem.max_points === 1 ? 'балл' : 'балла'}`));
   if (!numberMode && [2022, 2023].includes(problem.exam_year) && ['yes', 'partial'].includes(problem.verdict)) {
     heading.append(node('span', 'problem-target', `№${problem.target_problem_number} в 2027`));
@@ -1088,6 +1152,7 @@ function renderBuilder() {
   const list = byId('builder-list');
   list.replaceChildren();
   if (!state.options.length) {
+    byId('generated-downloads').replaceChildren();
     list.append(node('p', 'panel problem-card', 'Загрузка списка задач…'));
     fetch('/api/variant-options').then(response => {
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
@@ -1096,10 +1161,19 @@ function renderBuilder() {
       .catch(error => { list.replaceChildren(node('p', 'error-box', `Не удалось загрузить выбор задач: ${error.message}`)); });
     return;
   }
-  const base = state.options.filter(item => item.variant_id === state.variantId && item.alternative_number === 1);
+  state.builderBase ??= state.variantId;
+  const refreshRows = [];
+  const used = new Set();
+  for (const [number, id] of Object.entries(state.manualPicks)) {
+    if (used.has(id) || !state.options.some(item => item.problem_number === Number(number) && item.id === id)) {
+      delete state.manualPicks[number];
+      saveManualPicks();
+    } else {
+      used.add(id);
+    }
+  }
   for (let number = 1; number <= 26; number++) {
     const candidates = state.options.filter(item => item.problem_number === number);
-    if (!state.picks[number]) state.picks[number] = base.find(item => item.problem_number === number)?.id || candidates[0]?.id;
     const row = node('div', 'builder-row panel');
     row.append(node('strong', '', `Задание ${number}`));
     const controls = node('div', 'builder-controls');
@@ -1111,37 +1185,50 @@ function renderBuilder() {
       entry.value = option.id;
       select.append(entry);
     }
-    select.value = state.picks[number];
     const status = node('span', 'problem-state');
-    function updateStatus() {
-      const selected = candidates.find(item => item.id === select.value);
+    const manual = node('span', 'manual-pick-label', 'Выбрано вручную');
+    refreshRows.push(reserved => {
+      const pinned = state.manualPicks[number];
+      const available = candidates.filter(item => !reserved.has(item.id));
+      const selected = pinned ? candidates.find(item => item.id === pinned)
+        : available.find(item => item.variant_id === state.builderBase && item.alternative_number === 1) || available[0];
+      const id = selected?.id || '';
+      const changed = state.picks[number] !== id;
+      state.picks[number] = id;
+      reserved.add(id);
+      select.value = id;
+      manual.hidden = !pinned;
       const verdict = selected?.verdict;
       status.className = `problem-state ${['yes', 'no', 'partial'].includes(verdict) ? verdict : 'unassessed'}`;
       status.textContent = labelForStatus(verdict);
       status.title = selected?.relevance_reason || '';
-    }
-    updateStatus();
+      if (changed && !preview.hidden) loadPreview();
+    });
     const preview = node('div', 'builder-preview statement');
     preview.hidden = true;
     const show = node('button', 'builder-preview-button', 'Показать условие');
     show.type = 'button';
     const actions = node('div', 'builder-actions');
-    actions.append(show, status);
+    actions.append(show, status, manual);
     async function loadPreview() {
+      const id = select.value;
       preview.replaceChildren(node('p', '', 'Загрузка…'));
       try {
-        const response = await fetch(`/api/problems/${encodeURIComponent(select.value)}`);
+        const response = await fetch(`/api/problems/${encodeURIComponent(id)}`);
         if (!response.ok) throw new Error(`HTTP ${response.status}`);
         const problem = await response.json();
+        if (id !== select.value) return;
         preview.replaceChildren();
         renderMatchingStatement(preview, problem);
         const responseTable = renderResponseTable(problem);
         if (responseTable) preview.append(responseTable);
         const answerField = renderAnswerField(problem);
         if (answerField) preview.append(answerField);
-      } catch (error) { preview.replaceChildren(node('p', '', `Не удалось загрузить условие: ${error.message}`)); }
+      } catch (error) {
+        if (id === select.value) preview.replaceChildren(node('p', '', `Не удалось загрузить условие: ${error.message}`));
+      }
     }
-    select.addEventListener('change', () => { state.picks[number] = select.value; updateStatus(); renderBuilderLinks(); if (!preview.hidden) loadPreview(); });
+    select.addEventListener('change', () => { setManualPick(number, select.value); refreshSelection(); });
     show.addEventListener('click', () => {
       preview.hidden = !preview.hidden;
       show.textContent = preview.hidden ? 'Показать условие' : 'Скрыть условие';
@@ -1151,13 +1238,20 @@ function renderBuilder() {
     row.append(controls);
     list.append(row);
   }
-  renderBuilderLinks();
+  function refreshSelection() {
+    const reserved = new Set(Object.values(state.manualPicks));
+    refreshRows.forEach(refresh => refresh(reserved));
+    byId('reset-picks').disabled = !Object.keys(state.manualPicks).length;
+    renderBuilderLinks();
+  }
+  refreshSelection();
 }
 
 function renderBuilderLinks() {
   const links = byId('generated-downloads');
   links.replaceChildren();
   if (state.view === 'numbers' || (state.view === 'automatic' && !state.automaticId)) return;
+  if (state.view === 'builder' && Object.values(state.picks).filter(Boolean).length !== 26) return;
   const ids = state.view === 'builder'
     ? encodeURIComponent(Array.from({ length: 26 }, (_, i) => state.picks[i + 1]).join(',')) : '';
   const href = (document, format) => state.view === 'builder'
@@ -1183,7 +1277,9 @@ function renderBuilderLinks() {
   }
 }
 
+let catalogueRequest = 0;
 async function update() {
+  const request = ++catalogueRequest;
   renderSidebar();
   const variant = state.variants.find(v => v.id === state.variantId);
   const automatic = state.automaticVariants.find(v => v.id === state.automaticId);
@@ -1244,12 +1340,14 @@ async function update() {
     const response = await fetch(url);
     if (!response.ok) throw new Error(`Ошибка HTTP ${response.status}`);
     const problems = await response.json();
+    if (request !== catalogueRequest) return;
     renderCorrespondence(problems, variant);
     if (state.view === 'numbers') countPill.textContent = plural(problems.length, 'задача', 'задачи', 'задач');
     if (!problems.length) list.append(node('div', 'panel problem-card', 'Задачи пока не загружены.'));
     else for (const problem of problems) list.append(renderCard(problem,
       ['numbers', 'automatic'].includes(state.view), state.view === 'numbers'));
   } catch (error) {
+    if (request !== catalogueRequest) return;
     if (state.view === 'numbers') countPill.textContent = '';
     byId('error-box').textContent = `Не удалось загрузить задачи: ${error.message}`;
     byId('error-box').hidden = false;
@@ -1280,6 +1378,18 @@ byId('tab-variants').addEventListener('click', () => { state.view = 'variants'; 
 byId('tab-automatic').addEventListener('click', () => { state.view = 'automatic'; writeLocation(); update(); });
 byId('tab-numbers').addEventListener('click', () => { state.view = 'numbers'; writeLocation(); update(); });
 byId('tab-builder').addEventListener('click', () => { state.view = 'builder'; writeLocation(); update(); });
+state.manualPicks = readManualPicks();
+byId('reset-picks').addEventListener('click', () => {
+  state.manualPicks = {};
+  saveManualPicks();
+  renderBuilder();
+});
+window.addEventListener('storage', event => {
+  if (event.key !== manualPicksKey && event.key !== null) return;
+  state.manualPicks = readManualPicks();
+  if (state.view === 'builder' && state.options.length) renderBuilder();
+  else refreshPickButtons();
+});
 window.addEventListener('popstate', () => { readLocation(); update(); });
 byId('image-dialog').addEventListener('click', event => { if (event.target === event.currentTarget) event.currentTarget.close(); });
 byId('latex-editor-close').addEventListener('click', () => byId('latex-editor').close());
