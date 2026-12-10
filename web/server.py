@@ -51,8 +51,17 @@ def attach_answer_metadata(item: dict) -> None:
     item["answer_field"] = field
 
 
+# Assess the printed slot in modern papers, or the best mapped slot in older papers.
+VARIANT_RELEVANCE_JOIN = """LEFT JOIN relevance r ON r.rowid=(
+    SELECT candidate.rowid FROM relevance candidate
+    WHERE candidate.problem_id=p.id AND candidate.exam_year=2027
+        AND (v.exam_year<2024 OR candidate.target_problem_number=p.problem_number)
+    ORDER BY CASE candidate.verdict WHEN 'yes' THEN 0 WHEN 'partial' THEN 1 ELSE 2 END,
+        candidate.target_problem_number LIMIT 1)"""
+
+
 def variants() -> list[dict]:
-    items = rows("""SELECT v.id,v.title,v.exam_year,v.variant_number,v.is_official_demo,
+    items = rows(f"""SELECT v.id,v.title,v.exam_year,v.variant_number,v.is_official_demo,
         COUNT(DISTINCT p.id) AS problem_count,
         COUNT(DISTINCT p.problem_number) AS position_count,
         COUNT(DISTINCT CASE WHEN p.alternative_number=1 AND r.verdict='yes'
@@ -61,12 +70,7 @@ def variants() -> list[dict]:
             THEN p.id END) AS partially_suitable_count,
         MAX(CASE WHEN r.verdict='partial' THEN 1 ELSE 0 END) AS has_partial
         FROM variants v LEFT JOIN problems p ON p.variant_id=v.id
-        LEFT JOIN relevance r ON r.rowid=(
-            SELECT candidate.rowid FROM relevance candidate
-            WHERE candidate.problem_id=p.id AND candidate.exam_year=2027
-                AND (v.exam_year<2024 OR candidate.target_problem_number=p.problem_number)
-            ORDER BY CASE candidate.verdict WHEN 'yes' THEN 0 WHEN 'partial' THEN 1 ELSE 2 END,
-                candidate.target_problem_number LIMIT 1)
+        {VARIANT_RELEVANCE_JOIN}
         GROUP BY v.id
         ORDER BY v.exam_year DESC,
             CASE WHEN v.exam_year=2027 AND v.variant_number NOT GLOB '[0-9]*'
@@ -105,6 +109,7 @@ def automatic_variants() -> list[dict]:
 def list_problems(query: dict[str, list[str]]) -> list[dict]:
     conditions = []
     params = []
+    builder_target = "r.target_problem_number"
     if query.get("variant_id"):
         conditions.append("p.variant_id=?")
         params.append(query["variant_id"][0])
@@ -118,6 +123,11 @@ def list_problems(query: dict[str, list[str]]) -> list[dict]:
         conditions.append("r.target_problem_number=? AND r.verdict IN ('yes','partial')")
         params.append(number)
         relevance_join = "JOIN relevance r ON r.problem_id=p.id AND r.exam_year=2027"
+    elif query.get("variant_id"):
+        relevance_join = VARIANT_RELEVANCE_JOIN
+        builder_target = """(SELECT target_problem_number FROM relevance
+            WHERE problem_id=p.id AND exam_year=2027 AND verdict IN ('yes','partial')
+            ORDER BY CASE verdict WHEN 'yes' THEN 0 ELSE 1 END, target_problem_number LIMIT 1)"""
     else:
         relevance_join = """LEFT JOIN relevance r ON r.rowid=(
             SELECT candidate.rowid FROM relevance candidate
@@ -127,7 +137,7 @@ def list_problems(query: dict[str, list[str]]) -> list[dict]:
     where = "WHERE " + " AND ".join(conditions) if conditions else ""
     items = rows(f"""SELECT p.*,v.title AS variant_title,v.exam_year,v.variant_number,v.is_official_demo,
         v.source_path,r.verdict,r.reason AS relevance_reason,r.topic_match,r.format_match,
-        r.target_problem_number
+        r.target_problem_number, {builder_target} AS builder_target_number
         FROM problems p JOIN variants v ON v.id=p.variant_id
         {relevance_join}
         {where} ORDER BY v.exam_year DESC,v.variant_number,p.problem_number,p.alternative_number""",
@@ -195,13 +205,16 @@ def selected_problems(variant_id: str | None, ids: list[str] | None) -> list[dic
     found = {problem["id"]: problem for problem in list_problems({}) if problem["id"] in ids}
     if len(found) != 26:
         return []
-    allowed = {(row["problem_id"], row["target_problem_number"]) for row in rows("""SELECT
-        problem_id,target_problem_number FROM relevance WHERE exam_year=2027
-        AND verdict IN ('yes','partial')""")}
+    allowed = {(row["problem_id"], row["target_problem_number"]): row for row in rows(f"""SELECT
+        problem_id,target_problem_number,verdict,reason AS relevance_reason,topic_match,format_match
+        FROM relevance WHERE exam_year=2027 AND verdict IN ('yes','partial')
+        AND problem_id IN ({','.join('?' for _ in ids)})""", tuple(ids))}
     if any((problem_id, number) not in allowed for number, problem_id in enumerate(ids, 1)):
         return []
-    return [{**found[problem_id], "source_problem_number": found[problem_id]["problem_number"],
-             "problem_number": number} for number, problem_id in enumerate(ids, 1)]
+    return [{**found[problem_id], **allowed[problem_id, number],
+             "source_problem_number": found[problem_id]["problem_number"],
+             "problem_number": number, "builder_target_number": number}
+            for number, problem_id in enumerate(ids, 1)]
 
 
 def automatic_problem_ids(automatic_id: str) -> list[str]:

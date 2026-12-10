@@ -88,6 +88,22 @@ body { min-width: 0; }
 .problem-state.yes { background: var(--green-50); color: var(--green-700); }
 .problem-state.partial { border: 1px solid #e2bd54; background: #fff7d6; color: #765209; }
 .problem-state.no { background: var(--red-50); color: var(--red-700); }
+.status-button { display: inline-flex; align-items: center; gap: 5px; min-height: 26px; border: 1px solid transparent; cursor: pointer; }
+.status-button:hover { border-color: currentColor; }
+.status-info { display: inline-grid; place-items: center; width: 12px; height: 12px; border: 1px solid currentColor; border-radius: 50%; font: bold 9px/1 Georgia, serif; }
+.status-dialog { width: min(92vw, 560px); max-height: 80vh; padding: 0; border: 1px solid var(--gray-200); border-radius: 12px; color: var(--black); box-shadow: var(--shadow-raised); }
+.status-dialog[open] { display: flex; flex-direction: column; }
+.status-dialog::backdrop { background: rgba(17,24,39,.5); }
+.status-dialog header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 18px; border-bottom: 1px solid var(--gray-200); }
+.status-dialog h2 { margin: 0; font-size: 16px; }
+.status-dialog .dialog-close { width: 32px; height: 32px; border: 0; border-radius: 6px; background: var(--gray-100); font-size: 20px; }
+.status-dialog-content { overflow-y: auto; overscroll-behavior: contain; padding: 15px 18px; font-size: 14px; }
+.status-dialog-content p { margin: 0 0 6px; }
+.status-dialog-content h3 { margin: 16px 0 6px; font-size: 14px; }
+.status-task-list { list-style: none; margin: 0; padding: 0; }
+.status-task-list li + li { margin-top: 10px; }
+.status-task-link { border: 0; padding: 0; color: var(--orange-800); background: transparent; text-decoration: underline; text-underline-offset: 2px; font-weight: 650; }
+.builder-row { scroll-margin-top: 110px; }
 .statement-toolbar { display: flex; justify-content: flex-end; gap: 7px; margin: -3px 0 7px; }
 .copy-button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 30px; padding: 5px 9px; border: 1px solid var(--gray-200); border-radius: 8px; background: #fff; color: var(--gray-600); font: 650 11px/1.2 Inter, system-ui, sans-serif; white-space: nowrap; cursor: pointer; }
 .copy-button svg { display: block; width: 14px; height: 14px; flex: 0 0 14px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
@@ -268,7 +284,7 @@ body { min-width: 0; }
 .latex-editor-actions .source-download:disabled { opacity: .6; cursor: wait; }
 @media (max-width: 680px) { .copy-button { width: auto; padding: 5px 9px; } .copy-button span { display: inline; } }
 @media (max-width: 1050px) { .topbar-summary { display: none; } }
-@media (max-width: 760px) { .site-topbar { flex-wrap: wrap; gap: 0; margin: 8px 8px 0; padding: 8px 10px 0; } .site-topbar .brand { padding-bottom: 6px; } .site-topbar .view-tabs { order: 2; flex: 0 0 100%; justify-content: space-around; } .site-shell { padding: 22px 10px 40px; } .intro { align-items: flex-start; flex-direction: column; } .catalog-layout { grid-template-columns: 1fr; } .catalog-sidebar { position: static; } .number-list { grid-template-columns: repeat(7, 1fr); } .section-head, .problem-card { padding: 15px; } }
+@media (max-width: 760px) { .site-topbar { flex-wrap: wrap; gap: 0; margin: 8px 8px 0; padding: 8px 10px 0; } .site-topbar .brand { padding-bottom: 6px; } .site-topbar .view-tabs { order: 2; flex: 0 0 100%; justify-content: safe center; overflow-x: auto; } .site-shell { padding: 22px 10px 40px; } .intro { align-items: flex-start; flex-direction: column; } .catalog-layout { grid-template-columns: 1fr; } .catalog-sidebar { position: static; } .number-list { grid-template-columns: repeat(7, 1fr); } .section-head, .problem-card { padding: 15px; } }
 @media (max-width: 760px) { .single-figure-layout { grid-template-columns: minmax(0, 1fr); } .single-figure-layout > .task-figures .task-figure-item { width: min(100%, 540px); } }
 @media (max-width: 760px) { .latex-editor-grid { grid-template-columns: 1fr; } .latex-editor-source { border-right: 0; border-bottom: 1px solid var(--gray-200); } .latex-editor-source textarea, .latex-editor-preview { min-height: 240px; } }
 @media (max-width: 430px) { .number-list { grid-template-columns: repeat(5, 1fr); } .problem-card-header { flex-direction: column; } .task-figure { height: 260px; } }

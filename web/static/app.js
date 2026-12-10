@@ -214,6 +214,42 @@ function labelForStatus(verdict) {
          verdict === 'partial' ? 'Частично подходит' : 'Не оценено';
 }
 
+function statusButton(verdict, hint, open) {
+  const button = node('button', `problem-state status-button ${verdict || 'unassessed'}`, labelForStatus(verdict));
+  button.type = 'button';
+  button.title = hint;
+  button.setAttribute('aria-haspopup', 'dialog');
+  button.setAttribute('aria-controls', 'status-dialog');
+  const icon = node('span', 'status-info', 'i');
+  icon.setAttribute('aria-hidden', 'true');
+  button.append(icon);
+  button.addEventListener('click', open);
+  return button;
+}
+
+function openStatusDialog(title, content) {
+  byId('status-dialog-title').textContent = title;
+  byId('status-dialog-content').replaceChildren(content);
+  byId('status-dialog').showModal();
+  byId('status-dialog-content').scrollTop = 0;
+}
+
+function problemReason(problem) {
+  const body = node('div', 'status-reason');
+  renderMathInto(body, problem.relevance_reason || 'Для этой задачи пока нет пояснения в базе.');
+  if (problem.builder_target_number && problem.builder_target_number !== problem.target_problem_number) {
+    body.append(node('p', '', `В свой вариант можно добавить под №${problem.builder_target_number}.`));
+  }
+  return body;
+}
+
+function taskStatusButton(problem, number) {
+  return statusButton(problem.verdict, problem.relevance_reason || 'Подробнее об оценке', () => {
+    const title = `Задание №${number} · ${labelForStatus(problem.verdict)}`;
+    openStatusDialog(title, problemReason(problem));
+  });
+}
+
 function renderCorrespondence(problems, variant) {
   const host = byId('correspondence');
   host.replaceChildren();
@@ -244,8 +280,7 @@ function renderCorrespondence(problems, variant) {
     row.append(node('td', problem.verdict === 'no' ? 'candidate-position' : '',
       problem.target_problem_number ? String(problem.target_problem_number) : '—'));
     const verdict = node('td');
-    verdict.append(node('span', `problem-state ${problem.verdict || 'unassessed'}`,
-      labelForStatus(problem.verdict)));
+    verdict.append(taskStatusButton(problem, problem.problem_number));
     row.append(verdict);
     row.append(node('td', 'correspondence-reason', problem.verdict === 'yes'
       ? 'Тема, формат и баллы соответствуют.' : problem.relevance_reason || 'Основание не указано.'));
@@ -314,11 +349,39 @@ function variantVerdict(variant) {
   return total === 26 && variant.suitable_count === total ? 'yes' : 'no';
 }
 
-function variantStatusBadge(variant) {
-  const verdict = variantVerdict(variant);
-  const badge = node('span', `problem-state ${verdict}`, labelForStatus(verdict));
-  badge.title = `Из ${variant.position_count ?? variant.problem_count} заданий полностью подходят ${variant.suitable_count}, частично — ${variant.partially_suitable_count}.`;
-  return badge;
+function variantStatusBadge(variant, problems) {
+  const total = variant.position_count ?? variant.problem_count;
+  const summary = `Из ${total} заданий полностью подходят ${variant.suitable_count}, частично — ${variant.partially_suitable_count}.`;
+  return statusButton(variantVerdict(variant), summary, () => {
+    const content = document.createDocumentFragment();
+    content.append(node('p', '', summary));
+    if (total !== 26) content.append(node('p', '', `В варианте ${total} заданий. В формате ЕГЭ 2027 предусмотрено 26.`));
+    for (const [verdict, heading] of [['no', 'Не подходят'], ['partial', 'Частично подходят'], ['unassessed', 'Без оценки']]) {
+      const matches = problems.filter(problem => (problem.verdict || 'unassessed') === verdict);
+      if (!matches.length) continue;
+      content.append(node('h3', '', heading));
+      const list = node('ul', 'status-task-list');
+      for (const problem of matches) {
+        const n = problem.problem_number;
+        const alternate = problem.alternative_number > 1 ? ` · пример ${problem.alternative_number}` : '';
+        const link = node('button', 'status-task-link', `Задание №${n}${alternate}`);
+        link.type = 'button';
+        link.addEventListener('click', () => {
+          byId('status-dialog').close();
+          const target = byId(state.view === 'builder' ? `builder-task-${n}` : `task-${n}-${problem.id}`);
+          if (target) {
+            target.focus({ preventScroll: true });
+            target.scrollIntoView({ block: 'start' });
+          }
+        });
+        const item = node('li');
+        item.append(link, problemReason(problem));
+        list.append(item);
+      }
+      content.append(list);
+    }
+    openStatusDialog(byId('content-title').textContent, content);
+  });
 }
 
 function variantMenuButton(variant, title, active) {
@@ -963,13 +1026,14 @@ function renderCard(problem, showSource, numberMode = false) {
   const card = node('article', 'problem-card panel');
   const shownNumber = numberMode ? problem.target_problem_number : problem.problem_number;
   card.id = `task-${shownNumber}-${problem.id}`;
+  card.tabIndex = -1;
   const header = node('div', 'problem-card-header');
   const heading = node('div', 'problem-heading');
   heading.append(node('span', 'problem-number', String(shownNumber)));
   const title = problem.alternative_number > 1 ? `Альтернативный пример ${problem.alternative_number}` : 'Задание';
   heading.append(node('h3', '', title));
-  const target = state.view === 'automatic' ? shownNumber : problem.target_problem_number;
-  if (target >= 1 && target <= 26 && ['yes', 'partial'].includes(problem.verdict)) {
+  const target = problem.builder_target_number;
+  if (target >= 1 && target <= 26) {
     const pick = node('button', 'pick-button');
     pick.type = 'button';
     pick.dataset.number = target;
@@ -992,10 +1056,7 @@ function renderCard(problem, showSource, numberMode = false) {
     heading.append(node('span', 'problem-target', `№${problem.target_problem_number} в 2027`));
   }
   header.append(heading);
-  const statusClass = ['yes', 'no', 'partial'].includes(problem.verdict) ? problem.verdict : 'unassessed';
-  const status = node('span', `problem-state ${statusClass}`, labelForStatus(problem.verdict));
-  status.title = problem.relevance_reason || '';
-  header.append(status);
+  header.append(taskStatusButton(problem, shownNumber));
   card.append(header);
 
   const statementToolbar = node('div', 'statement-toolbar');
@@ -1195,6 +1256,8 @@ function renderBuilder() {
   for (let number = 1; number <= 26; number++) {
     const candidates = state.options.filter(item => item.problem_number === number);
     const row = node('div', 'builder-row panel');
+    row.id = `builder-task-${number}`;
+    row.tabIndex = -1;
     row.append(node('strong', '', `Задание ${number}`));
     const controls = node('div', 'builder-controls');
     const select = node('select', 'builder-select');
@@ -1205,7 +1268,7 @@ function renderBuilder() {
       entry.value = option.id;
       select.append(entry);
     }
-    const status = node('span', 'problem-state');
+    const status = node('span');
     const manual = node('span', 'manual-pick-label', 'Выбрано вручную');
     refreshRows.push(reserved => {
       const pinned = state.manualPicks[number];
@@ -1218,10 +1281,7 @@ function renderBuilder() {
       reserved.add(id);
       select.value = id;
       manual.hidden = !pinned;
-      const verdict = selected?.verdict;
-      status.className = `problem-state ${['yes', 'no', 'partial'].includes(verdict) ? verdict : 'unassessed'}`;
-      status.textContent = labelForStatus(verdict);
-      status.title = selected?.relevance_reason || '';
+      status.replaceChildren(taskStatusButton(selected || {}, number));
       if (changed && !preview.hidden) loadPreview();
     });
     const preview = node('div', 'builder-preview statement');
@@ -1267,7 +1327,7 @@ function renderBuilder() {
       problem_count: chosen.length,
       suitable_count: chosen.filter(item => item.verdict === 'yes').length,
       partially_suitable_count: chosen.filter(item => item.verdict === 'partial').length,
-    }));
+    }, chosen));
     byId('reset-picks').disabled = !Object.keys(state.manualPicks).length;
     renderBuilderLinks();
   }
@@ -1307,6 +1367,7 @@ function renderBuilderLinks() {
 let catalogueRequest = 0;
 async function update() {
   const request = ++catalogueRequest;
+  if (byId('status-dialog').open) byId('status-dialog').close();
   renderSidebar();
   const variant = state.variants.find(v => v.id === state.variantId);
   const automatic = state.automaticVariants.find(v => v.id === state.automaticId);
@@ -1340,14 +1401,8 @@ async function update() {
   }
   renderBuilderLinks();
   const countPill = byId('problem-count');
-  if ((state.view === 'variants' && variant) || (state.view === 'automatic' && automatic)) {
-    const selected = state.view === 'automatic' ? automatic : variant;
-    countPill.className = '';
-    countPill.replaceChildren(variantStatusBadge(selected));
-  } else {
-    countPill.textContent = 'Загрузка…';
-    countPill.className = 'count-pill';
-  }
+  countPill.textContent = 'Загрузка…';
+  countPill.className = 'count-pill';
   byId('error-box').hidden = true;
   if (state.view === 'automatic' && !automatic) {
     list.append(node('div', 'panel problem-card', 'Собранных вариантов пока нет.'));
@@ -1364,12 +1419,17 @@ async function update() {
     if (request !== catalogueRequest) return;
     renderCorrespondence(problems, variant);
     if (state.view === 'numbers') countPill.textContent = plural(problems.length, 'задача', 'задачи', 'задач');
+    else {
+      const selected = state.view === 'automatic' ? automatic : variant;
+      countPill.className = '';
+      countPill.replaceChildren(...(selected ? [variantStatusBadge(selected, problems)] : []));
+    }
     if (!problems.length) list.append(node('div', 'panel problem-card', 'Задачи пока не загружены.'));
     else for (const problem of problems) list.append(renderCard(problem,
       ['numbers', 'automatic'].includes(state.view), state.view === 'numbers'));
   } catch (error) {
     if (request !== catalogueRequest) return;
-    if (state.view === 'numbers') countPill.textContent = '';
+    countPill.textContent = '';
     byId('error-box').textContent = `Не удалось загрузить задачи: ${error.message}`;
     byId('error-box').hidden = false;
   }
@@ -1412,6 +1472,9 @@ window.addEventListener('storage', event => {
   else refreshPickButtons();
 });
 window.addEventListener('popstate', () => { readLocation(); update(); });
+byId('status-dialog').addEventListener('click', event => {
+  if (event.target === event.currentTarget) event.currentTarget.close();
+});
 byId('image-dialog').addEventListener('click', event => { if (event.target === event.currentTarget) event.currentTarget.close(); });
 byId('latex-editor-close').addEventListener('click', () => byId('latex-editor').close());
 byId('latex-editor-cancel').addEventListener('click', () => byId('latex-editor').close());
