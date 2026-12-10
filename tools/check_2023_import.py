@@ -120,7 +120,7 @@ def main() -> None:
     # to the same target position, and incompatible lines remain in the source.
     assert sum(row["verdict"] in ("yes", "partial") for row in con.execute("""SELECT r.verdict
         FROM relevance r JOIN problems p ON p.id=r.problem_id JOIN variants v ON v.id=p.variant_id
-        WHERE v.exam_year=2023 AND r.exam_year=2027""")) == 74
+        WHERE v.exam_year=2023 AND r.exam_year=2027""")) == 76
     assert con.execute("""SELECT COUNT(*) FROM relevance r JOIN problems p ON p.id=r.problem_id
         JOIN variants v ON v.id=p.variant_id WHERE v.exam_year=2023 AND
         v.variant_number='2' AND p.problem_number=26 AND r.exam_year=2027 AND

@@ -24,6 +24,7 @@ from curated_solutions import FIPI as FIPI_SOLUTIONS, DEMIDOVA as DEMIDOVA_SOLUT
 from curated_solutions import FIPI_ANSWERS, DEMIDOVA_ANSWERS
 from curated_criteria import FIPI as FIPI_CRITERIA, DEMIDOVA as DEMIDOVA_CRITERIA_TEXT
 from tex_format import format_quantities, layout_criteria
+from optics_25 import optics_reason
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -78,7 +79,7 @@ DEMIDOVA_2027_RELEVANCE = {
     22: (1, 0, "partial", "Механика и 2 балла совпадают, но абстрактное движение без практического сюжета не отвечает пояснению к позиции 22."),
     23: (0, 1, "no", "Расчётная задача на 2 балла по электрической цепи; позиция 23 в 2027 году отведена молекулярной физике."),
     24: (1, 1, "yes", "Расчёт влажности в комнате: молекулярная физика 2.1.13–2.1.14, высокий уровень и 3 балла для позиции 24."),
-    25: (1, 1, "yes", "Тонкая линза и построение изображений: оптика 3.6.7 в разделе электродинамики; 3 балла для позиции 25."),
+    25: (1, 1, "partial", optics_reason(3)),
     26: (1, 1, "yes", "Динамика двух тел с трением, рисунками и обоснованием модели: механика 1.2; 4 балла для позиции 26."),
 }
 DEMIDOVA_RANGES = {

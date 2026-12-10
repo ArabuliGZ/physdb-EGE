@@ -5,6 +5,7 @@ per paper are retained for visual comparison; for two papers their answer view
 does not actually contain answers. Re-import is deterministic and replays edits.
 """
 from __future__ import annotations
+from optics_25 import optics_reason
 
 import hashlib
 import json
@@ -254,6 +255,9 @@ def parse_task(task, number: int, slug: str) -> dict:
 
 
 def relevance(number: int) -> tuple[str, int, str]:
+    # All three archived 2026 papers have a thin-lens problem here.
+    if number == 25:
+        return "partial", 1, optics_reason(3)
     if number == 7:
         return "no", 0, (
             "Числовая задача на газовый закон; позиция 7 КИМ 2027 — "

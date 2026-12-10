@@ -58,9 +58,15 @@ def variants() -> list[dict]:
         COUNT(DISTINCT CASE WHEN p.alternative_number=1 AND r.verdict='yes'
             THEN p.id END) AS suitable_count,
         COUNT(DISTINCT CASE WHEN p.alternative_number=1 AND r.verdict='partial'
-            THEN p.id END) AS partially_suitable_count
+            THEN p.id END) AS partially_suitable_count,
+        MAX(CASE WHEN r.verdict='partial' THEN 1 ELSE 0 END) AS has_partial
         FROM variants v LEFT JOIN problems p ON p.variant_id=v.id
-        LEFT JOIN relevance r ON r.problem_id=p.id AND r.exam_year=2027
+        LEFT JOIN relevance r ON r.rowid=(
+            SELECT candidate.rowid FROM relevance candidate
+            WHERE candidate.problem_id=p.id AND candidate.exam_year=2027
+                AND (v.exam_year<2024 OR candidate.target_problem_number=p.problem_number)
+            ORDER BY CASE candidate.verdict WHEN 'yes' THEN 0 WHEN 'partial' THEN 1 ELSE 2 END,
+                candidate.target_problem_number LIMIT 1)
         GROUP BY v.id
         ORDER BY v.exam_year DESC,
             CASE WHEN v.exam_year=2027 AND v.variant_number NOT GLOB '[0-9]*'
@@ -85,6 +91,7 @@ def automatic_variants() -> list[dict]:
         v.variant_number AS base_variant_number,v.is_official_demo AS base_is_official_demo,
         COUNT(ap.problem_id) AS problem_count,
         SUM(CASE WHEN r.verdict='yes' THEN 1 ELSE 0 END) AS suitable_count,
+        SUM(CASE WHEN r.verdict='partial' THEN 1 ELSE 0 END) AS partially_suitable_count,
         SUM(CASE WHEN p.variant_id<>a.base_variant_id THEN 1 ELSE 0 END) AS replacement_count
         FROM automatic_variants a JOIN variants v ON v.id=a.base_variant_id
         JOIN automatic_variant_problems ap ON ap.automatic_variant_id=a.id

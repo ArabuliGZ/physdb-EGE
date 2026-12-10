@@ -15,8 +15,8 @@ def main() -> None:
     con = sqlite3.connect(DB)
     con.row_factory = sqlite3.Row
     expected_counts = {
-        "2026-osnov-11-dv-1": (0, 6, 12),
-        "2026-otkryt-11-1": (0, 0, 15),
+        "2026-osnov-11-dv-1": (26, 6, 12),
+        "2026-otkryt-11-1": (26, 6, 15),
         "2026-dosrok-11-1": (26, 6, 15),
     }
     for slug, (number, title) in SLUGS.items():
@@ -44,7 +44,7 @@ def main() -> None:
         for row in tasks:
             n = row["problem_number"]
             assert row["statement"].strip() and row["extraction_status"] == "needs_review"
-            assert row["criteria"] is None
+            assert bool(row["criteria"]) == (n >= 21)
             assert f"/{slug}/#z{n}" in row["source_locator"]
             assert r"\underline" not in row["statement"], (slug, n)
             if row["answer_unit"]:
@@ -55,7 +55,8 @@ def main() -> None:
                 "SELECT verdict FROM relevance WHERE problem_id=? AND exam_year=2027 AND target_problem_number=?",
                 (row["id"], n),
             ).fetchone()
-            assert verdict and verdict["verdict"] == ("no" if n in (7, 21, 23) else "yes")
+            expected = "partial" if n == 25 else "no" if n in (7, 21, 23) else "yes"
+            assert verdict and verdict["verdict"] == expected
             if n in (21, 23):
                 assert row["topic"] == ("molecular" if n == 21 else "electrodynamics")
             for asset in con.execute(

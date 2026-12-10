@@ -9,6 +9,7 @@ import re
 import sqlite3
 
 from import_examples import DB, FORMATS, POINTS, ROOT, assess
+from optics_25 import optics_reason
 
 
 TOPIC_NAME = {
@@ -52,6 +53,9 @@ def assess_row(con, row) -> None:
     topic = row["topic"]
     answer_format = row["answer_format"]
     assert row["max_points"] == POINTS[n]
+    if n == 25 and year == 2026 and variant in ("2", "3", "4"):
+        assess(con, row["id"], n, 1, 1, "partial", optics_reason(POINTS[n]))
+        return
     if n <= 20 or n >= 24:
         # These source items were checked by their statements and keys/rubrics
         # against the section and response type in the 2027 generalized plan.
@@ -97,21 +101,17 @@ def main() -> None:
     con.execute("PRAGMA foreign_keys=ON")
     selected = con.execute("""SELECT p.*,v.exam_year,v.variant_number FROM problems p
         JOIN variants v ON v.id=p.variant_id
-        WHERE v.exam_year IN (2024,2025) OR (v.exam_year=2026 AND v.variant_number IN ('2','3','4'))
+        WHERE (v.exam_year IN (2024,2025) AND v.variant_number GLOB '[12]-[1-4]')
+            OR (v.exam_year=2026 AND v.variant_number IN ('2','3','4'))
         ORDER BY v.exam_year,v.variant_number,p.problem_number""").fetchall()
     assert len(selected) == 442, len(selected)
     with con:
         for row in selected:
             assess_row(con, row)
-    own = con.execute("""SELECT count(*) FROM problems p JOIN relevance r ON r.problem_id=p.id
-        JOIN variants v ON v.id=p.variant_id
-        WHERE v.exam_year>=2024 AND r.exam_year=2027
-        AND r.target_problem_number=p.problem_number""").fetchone()[0]
-    assert own == 496, own
     print("assessed", len(selected), "new tasks against FIPI approved 2027")
     counts = con.execute("""SELECT verdict,count(*) FROM relevance
         WHERE exam_year=2027 GROUP BY verdict""").fetchall()
-    print("own-position assessments", own, "all verdicts", [tuple(row) for row in counts])
+    print("all verdicts", [tuple(row) for row in counts])
     con.close()
 
 

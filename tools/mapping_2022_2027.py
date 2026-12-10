@@ -4,6 +4,7 @@ The 2022-to-2023 line permutation is a starting point. Each exception below
 uses the actual task topic, response type, and score in the 2027 approved plan.
 """
 from __future__ import annotations
+from optics_25 import optics_reason
 
 
 TARGET = {
@@ -34,10 +35,10 @@ SOURCE_TOPIC = {
     **{n: "mechanics" for n in range(3, 9)},
     **{n: "molecular" for n in range(9, 14)},
     **{n: "electrodynamics" for n in range(14, 20)},
-    **{n: "quantum" for n in (20, 21, 26, 29)},
+    **{n: "quantum" for n in (20, 21, 26)},
     **{n: "cross_topic" for n in (1, 2, 22, 23)},
     24: "electrodynamics", 25: "mechanics", 27: "molecular",
-    28: "electrodynamics", 30: "mechanics",
+    28: "electrodynamics", 29: "electrodynamics", 30: "mechanics",
 }
 
 
@@ -75,9 +76,7 @@ def assessment(variant: int, number: int) -> tuple[int, str, int, int, str]:
             "относится к фотоэффекту или фотонам; позиции 22–23 спецификации 2027 "
             "отведены механике и молекулярной физике.")
     if number == 29:
-        return target, "no", 0, 1, (
-            "Высокоуровневая расчётная задача по геометрической оптике не входит "
-            "в перечень содержания позиции 25 спецификации 2027.")
+        return target, "partial", 1, 1, optics_reason(SOURCE_POINTS[number])
     if number == 30:
         return target, "yes", 1, 1, (
             "Механическая задача на 4 балла с отдельным обоснованием модели "

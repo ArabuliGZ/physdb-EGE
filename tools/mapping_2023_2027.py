@@ -4,6 +4,7 @@ This is a candidate-position table, not a claim that source numbers are 2027
 numbers. Topic, response type and source score are checked again per problem.
 """
 from __future__ import annotations
+from optics_25 import optics_reason
 
 
 TARGET = {
@@ -81,10 +82,7 @@ def assessment(variant: int, number: int) -> tuple[int, str, int, int, str]:
                 "Расчётная задача по электростатике соответствует теме и развёрнутому "
                 "формату позиции 25 спецификации 2027, но в источнике оценивалась в 2 балла "
                 "вместо 3; для полного соответствия нужна другая шкала оценивания.")
-        return target, "no", 0, 1, (
-            "Расчётная задача по оптике оценивалась в 2 балла; позиция 25 "
-            "спецификации 2027 посвящена электрическому и магнитному полям, постоянному "
-            "току, электромагнитной индукции и колебаниям и оценивается в 3 балла.")
+        return target, "partial", 1, 1, optics_reason(points)
     if number == 29:
         return target, "no", 0, 1, (
             "Задача высокого уровня по квантовой физике; позиция 25 спецификации 2027 "

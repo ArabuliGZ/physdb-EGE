@@ -87,7 +87,7 @@ def main() -> None:
                 path = ROOT / asset["storage_path"]
                 assert path.is_file() and hashlib.sha256(path.read_bytes()).hexdigest() == asset["sha256"]
         print(f"2022-{variant}: 30 tasks; keys, solutions, rubrics and 2027 mapping present")
-    assert verdicts == Counter({"yes": 99, "no": 18, "partial": 3}), verdicts
+    assert verdicts == Counter({"yes": 99, "no": 14, "partial": 7}), verdicts
     expected_figures = {
         (1, 12): 1, (1, 22): 1, (1, 23): 1,
         (2, 2): 5, (2, 3): 1, (2, 23): 0,

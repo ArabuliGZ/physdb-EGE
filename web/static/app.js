@@ -308,11 +308,24 @@ function realVariantNumber(variant) {
   return Number(printed?.[1] || code?.[1] || 0);
 }
 
+function variantVerdict(variant) {
+  if (variant.has_partial || variant.partially_suitable_count) return 'partial';
+  const total = variant.position_count ?? variant.problem_count;
+  return total === 26 && variant.suitable_count === total ? 'yes' : 'no';
+}
+
+function variantStatusBadge(variant) {
+  const verdict = variantVerdict(variant);
+  const badge = node('span', `problem-state ${verdict}`, labelForStatus(verdict));
+  badge.title = `Из ${variant.position_count ?? variant.problem_count} заданий полностью подходят ${variant.suitable_count}, частично — ${variant.partially_suitable_count}.`;
+  return badge;
+}
+
 function variantOption(variant) {
   const button = node('button', `variant-option ${variant.id === state.variantId ? 'is-active' : ''}`);
   button.type = 'button';
   if (variant.id === state.variantId) button.setAttribute('aria-current', 'true');
-  button.append(node('strong', '', variantSidebarTitle(variant)));
+  button.append(node('strong', '', variantSidebarTitle(variant)), variantStatusBadge(variant));
   button.addEventListener('click', () => { state.variantId = variant.id; writeLocation(); update(); });
   return button;
 }
@@ -1125,7 +1138,7 @@ function renderSidebar() {
     const button = node('button', `variant-option ${item.id === state.automaticId ? 'is-active' : ''}`);
     button.type = 'button';
     if (item.id === state.automaticId) button.setAttribute('aria-current', 'true');
-    button.append(node('strong', '', item.title), node('small', '', `Основа: ${automaticBaseTitle(item)}`));
+    button.append(node('strong', '', item.title), variantStatusBadge(item), node('small', '', `Основа: ${automaticBaseTitle(item)}`));
     button.addEventListener('click', () => { state.automaticId = item.id; writeLocation(); update(); });
     automatics.append(button);
   }
@@ -1241,6 +1254,13 @@ function renderBuilder() {
   function refreshSelection() {
     const reserved = new Set(Object.values(state.manualPicks));
     refreshRows.forEach(refresh => refresh(reserved));
+    const chosen = state.options.filter(item => state.picks[item.problem_number] === item.id);
+    byId('problem-count').className = '';
+    byId('problem-count').replaceChildren(variantStatusBadge({
+      problem_count: chosen.length,
+      suitable_count: chosen.filter(item => item.verdict === 'yes').length,
+      partially_suitable_count: chosen.filter(item => item.verdict === 'partial').length,
+    }));
     byId('reset-picks').disabled = !Object.keys(state.manualPicks).length;
     renderBuilderLinks();
   }
@@ -1315,14 +1335,8 @@ async function update() {
   const countPill = byId('problem-count');
   if ((state.view === 'variants' && variant) || (state.view === 'automatic' && automatic)) {
     const selected = state.view === 'automatic' ? automatic : variant;
-    const suitable = selected.suitable_count;
-    const total = state.view === 'automatic' ? 26 : selected.position_count;
-    const complete = total === 26 && suitable === 26;
-    const partial = selected.partially_suitable_count || 0;
-    countPill.textContent = complete ? 'Подходит для 2027 года' : total === 30
-      ? `Для 2027: ${suitable} полностью, ${partial} частично из 30`
-      : `Подходит ${suitable} задач из 26`;
-    countPill.className = `count-pill ${complete ? 'is-suitable' : 'is-partial'}`;
+    countPill.className = '';
+    countPill.replaceChildren(variantStatusBadge(selected));
   } else {
     countPill.textContent = 'Загрузка…';
     countPill.className = 'count-pill';
